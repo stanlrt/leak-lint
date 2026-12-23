@@ -1,131 +1,139 @@
 # leakproof
 
-Finds secrets and personal data in a source tree before you publish it. One
-binary, one scan.
+Finds API keys and personal data in your files before you publish them.
 
-- **Secrets:** API keys, tokens and passwords, with the 222 rules of
-  [gitleaks](https://github.com/gitleaks/gitleaks), also inside base64, hex and
-  URL encoding.
-- **People:** names, email addresses, phone numbers and private links that end
-  up in fixtures, comments and docs.
+```console
+$ leakproof scan .
+docs/setup.md:40: phone
+src/config.ts:12: secret (aws-access-token)
+test/fixtures/users.json:3: email
+```
 
-## What it finds
+It prints where the problem is, never the value itself.
 
-| Layer | Finds |
-| --- | --- |
-| `secret` | API keys, tokens and passwords |
-| `denylist` | Names, emails and tokens from your own list, which holds hashes only |
-| `email` | Email addresses |
-| `ipv4`, `ipv6` | Public IP addresses |
-| `mac` | MAC addresses, also with `-`, dots or URL encoding |
-| `phone` | International phone numbers |
-| `url` | Links that give access, such as chat invites and shared documents, on hosts you list |
-| `numeric-id` | Standalone numbers of 9 to 13 digits that are not timestamps |
-| `file` | `.env` files, private keys, symlinks and binaries you did not approve |
-| your own | Any regex you add |
-
-A finding names the file, the line, the layer and, for a secret, the rule. It never prints
-the value, and hides a path that is itself on the denylist.
-
-## GitHub Action
+## Use it in GitHub Actions
 
 ```yaml
 - uses: actions/checkout@v7
 - uses: stanlrt/leakproof@v0
+```
+
+The step fails when something is found.
+
+In a private repository, names and email addresses are usually fine. To look for
+API keys and passwords only:
+
+```yaml
+- uses: stanlrt/leakproof@v0
   with:
-    config: leakproof.toml
+    only: secrets
+```
+
+## Use it on your machine
+
+Download it from the [releases](https://github.com/stanlrt/leakproof/releases),
+or build it:
+
+```sh
+cargo install --git https://github.com/stanlrt/leakproof
+```
+
+```sh
+leakproof scan .                                   # every file except .git
+git ls-files -z | leakproof scan . --files-from -  # only files tracked by git
+leakproof scan . --only secrets                    # only API keys and passwords
+```
+
+Exit code: `0` nothing found, `1` something found, `2` the scan could not run.
+
+## What it finds
+
+| Name | What |
+| --- | --- |
+| `secret` | API keys, tokens and passwords, also in base64, hex or URL encoding |
+| `email` | Email addresses |
+| `phone` | International phone numbers |
+| `ipv4`, `ipv6`, `mac` | Public IP addresses and MAC addresses |
+| `numeric-id` | Numbers of 9 to 13 digits that are not timestamps |
+| `file` | `.env` files, private keys, symlinks, and images or other binaries you did not approve |
+| `url` | Private links, such as chat invites, on sites you choose |
+| `denylist` | People and words you choose |
+
+The last two do nothing until you set them up.
+
+## Look for certain people
+
+An email address has a pattern. A name does not, so you have to say which names
+to look for. A list of names would be a leak of its own, so leakproof takes a
+list of hashes instead.
+
+1. Write the names in a file, one per line, and keep it out of the repository.
+2. Turn it into hashes:
+
+   ```sh
+   leakproof hash --names < names.txt > denylist.txt
+   ```
+
+3. Scan with the hashes:
+
+   ```sh
+   leakproof scan . --denylist-file denylist.txt
+   ```
+
+"Ada Example" is then also found as `ada-example`, "Example, Ada" and "Example".
+Names shorter than 6 letters cannot be found.
+
+For other private words, such as a Wi-Fi password, leave out `--names`.
+
+In GitHub Actions, save the hashes as a secret:
+
+```yaml
+- uses: stanlrt/leakproof@v0
+  with:
     denylist: ${{ secrets.LEAKPROOF_DENYLIST }}
-    require-denylist: true
 ```
 
-Add `only: secrets` in a private repository, where names and email addresses are
-fine and an API key is not.
+Do not publish the hashes. Anyone who has them can check whether a name they
+guess is on the list.
 
-GitHub does not pass secrets to pull requests from forks. Leave
-`require-denylist` out on those, and the other layers still run.
+## Allow things
 
-## Command line
-
-Download a build from the [releases](https://github.com/stanlrt/leakproof/releases),
-or build it with `cargo install --git https://github.com/stanlrt/leakproof`.
-
-```sh
-leakproof scan . --config leakproof.toml
-git ls-files -z | leakproof scan . --files-from -
-leakproof scan . --only secrets
-```
-
-`scan` reads every file under the directory but `.git`, so also files that git
-ignores. Pass the tracked files as in the second line to leave those out. `--only secrets` is for files that
-stay private, where a name or an email address is fine.
-
-The exit code is 0 when the tree is clean, 1 when there are findings and 2 when
-the scan could not run. An unreadable file or an empty denylist is a 2, never a
-clean result.
-
-## Denylist
-
-Put one entry on each line, then hash the file:
-
-```sh
-leakproof hash --names < people.txt > denylist.txt
-leakproof hash < secrets.txt >> denylist.txt
-```
-
-`--names` also adds "Last First" and the surname alone. Matching ignores case,
-accents and punctuation, and only matches whole words. A name of fewer than 6
-characters cannot match, and `hash --names` warns about it.
-
-The hashes are truncated and have no salt. Someone who has the list can test
-whether a name they guess is on it, so keep the list in a secret.
-
-## Config
+By default nothing is allowed. Put the exceptions in a file and pass it with
+`--config leakproof.toml`, or `config: leakproof.toml` in the action.
 
 ```toml
-# No numeric IDs and no `skip_ignored` patterns in these files.
-ignore = ["package-lock.json", "**/generated/**"]
-
 [allow]
 names = ["Ada Example"]
 email_domains = ["example.com"]
 emails = ["hello@project.example"]
-ipv4 = ["10.0.0.0/8", "192.0.2.0/24"]
+ipv4 = ["10.0.0.0/8"]
 ipv6 = ["2001:db8::/32"]
 mac_prefixes = ["00:00:5e:00:53"]
 urls = ["https://chat.example.com/public-invite"]
 
-[[denied_urls]]
-host = "chat.example.com"
-
-[[denied_urls]]
-host = "*.meet.example.com"
-path = "^/j/"
-
-[[patterns]]
-layer = "customer-id"
-any = ['cus_[0-9a-zA-Z]{14}']
-skip_ignored = true
-
 [secrets]
-disabled = ["generic-api-key"]
-allow = ["^test-key-"]
+allow = ["^test-key-"]           # values that only look like a secret
+disabled = ["generic-api-key"]   # rules to turn off
 
 [binaries]
 "logo.png" = "<sha256 of the file>"
 ```
 
-Nothing is allowed by default, not even private IP ranges.
+The same file adds things to look for:
 
-There is no comment that silences a finding: an exception belongs in the config,
-where a review sees it.
+```toml
+# Any link on this site
+[[denied_urls]]
+host = "chat.example.com"
 
-## Compared with gitleaks
-
-leakproof uses the rule file of gitleaks 8.30.1 unchanged. It scans files, not
-git history. On generated samples of the rules, plain and encoded, both tools
-report the same lines and rules.
+# Your own pattern
+[[patterns]]
+layer = "customer-id"
+any = ['cus_[0-9a-zA-Z]{14}']
+```
 
 ## License
 
-MIT. The secret rules are from gitleaks, also MIT; see
-[`src/secrets/LICENSE-gitleaks`](src/secrets/LICENSE-gitleaks).
+MIT. The rules for secrets come from
+[gitleaks](https://github.com/gitleaks/gitleaks), also MIT
+([license](src/secrets/LICENSE-gitleaks)).
