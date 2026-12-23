@@ -1,6 +1,7 @@
 # leak-lint
 
-Finds API keys and personal data in your files before you publish them.
+Finds API keys and personal data in your files before you publish them. It also
+finds the people *you* name, without showing their names to anyone.
 
 ```console
 $ leak-lint scan .
@@ -10,6 +11,15 @@ test/fixtures/users.json:3: email
 ```
 
 It prints where the problem is, never the value itself.
+
+```mermaid
+flowchart LR
+    files["Your files"] --> scan{{"leak-lint scan"}}
+    rules["Built in:<br/>API keys, passwords, emails,<br/>phones, IP addresses"] --> scan
+    names["From you, optional:<br/>names of your members,<br/>customers, colleagues"] --> scan
+    scan -->|nothing found| ok["Build passes"]
+    scan -->|found| fail["Build fails<br/>and shows file and line"]
+```
 
 ## Use it in GitHub Actions
 
@@ -81,40 +91,62 @@ Exit code: `0` nothing found, `1` something found, `2` the scan could not run.
 
 The last two do nothing until you set them up.
 
-## Look for certain people
+## Find certain people
 
-An email address has a pattern. A name does not, so you have to say which names
-to look for. A list of names would be a leak of its own, so leak-lint takes a
-list of hashes instead.
+An email address has a pattern, so it is found without your help. A name does
+not. Give leak-lint a file with the names, one per line:
 
-1. Write the names in a file, one per line, and keep it out of the repository.
-2. Turn it into hashes:
-
-   ```sh
-   leak-lint hash --names < names.txt > denylist.txt
-   ```
-
-3. Scan with the hashes:
-
-   ```sh
-   leak-lint scan . --denylist-file denylist.txt
-   ```
-
-"Ada Example" is then also found as `ada-example`, "Example, Ada" and "Example".
-Names shorter than 6 letters cannot be found.
-
-For other private words, such as a Wi-Fi password, leave out `--names`.
-
-In GitHub Actions, save the hashes as a secret:
-
-```yaml
-- uses: stanlrt/leak-lint@v1
-  with:
-    denylist: ${{ secrets.LEAK_LINT_DENYLIST }}
+```sh
+leak-lint scan . --names names.txt
 ```
 
-Do not publish the hashes. Anyone who has them can check whether a name they
-guess is on the list.
+"Ada Example" is then also found as `ada-example` and "Example, Ada". Other
+private words work too, such as a Wi-Fi password. An entry needs at least 6
+characters.
+
+Keep the file out of the repository. Best is a script that writes it from your
+database just before the scan, so it is never out of date.
+
+### In GitHub Actions: hide the names
+
+A GitHub secret keeps the names from the public, but not from everyone who can
+change your workflows. So turn the names into hashes first. The scan hashes the
+words in your files too, and compares hashes with hashes:
+
+```mermaid
+flowchart LR
+    subgraph you["Your computer"]
+        names["names.txt<br/>Ada Example"] --> hash{{"leak-lint hash"}}
+    end
+    subgraph github["GitHub"]
+        secret["Secret, no names in it<br/>afd90c3ac65ba828"]
+        file["docs/thanks.md, line 7<br/>Thanks to ada-example!"]
+        scan{{"leak-lint scan<br/>hashes the words in your files<br/>and compares"}}
+        result["Build fails<br/>docs/thanks.md:7: denylist"]
+        secret --> scan
+        file --> scan
+        scan -->|same hash| result
+    end
+    hash -->|only hashes| secret
+```
+
+1. On your computer, make the hashes: `leak-lint hash < names.txt`
+2. Save the output as a repository secret, here `LEAK_LINT_DENYLIST`.
+3. Use it:
+
+   ```yaml
+   - uses: stanlrt/leak-lint@v1
+     with:
+       denylist: ${{ secrets.LEAK_LINT_DENYLIST }}
+       require-denylist: true   # fail when the secret is missing
+   ```
+
+A hash cannot be turned back into a name. It can confirm a guess, though: someone
+who has the hashes can test whether "Ada Example" is among them. So keep them in
+a secret, not in the repository.
+
+GitHub gives no secrets to pull requests from forks. Leave out
+`require-denylist` there, and everything but the names is still checked.
 
 ## Allow things
 

@@ -1,7 +1,7 @@
 //! The hashed denylist. The list holds truncated SHA-256 hashes, so it can be
 //! stored where people read it without showing the names it guards.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -91,25 +91,60 @@ fn name_forms(name: &str) -> Vec<String> {
     ]
 }
 
-/// Hashes of one entry: its name form, and its email or token form when it has
-/// one. Empty when the scan could never match the entry.
-pub fn entry_hashes(entry: &str, with_name_forms: bool) -> Vec<String> {
+/// The hashes that find one private entry: a name in both word orders, an
+/// email address or a token. Empty when the scan could never find it.
+fn entry_hashes(entry: &str) -> Vec<u64> {
     let entry = trim(entry);
-    let mut hashes: Vec<u64> = if with_name_forms {
-        name_forms(entry)
-            .iter()
-            .filter_map(|form| name_hash(form))
-            .collect()
-    } else {
-        name_hash(entry).into_iter().collect()
-    };
+    let mut hashes: Vec<u64> = name_hash(entry).into_iter().collect();
+    let words: Vec<&str> = entry
+        .split(is_space)
+        .filter(|word| !word.is_empty())
+        .collect();
+    if let [first @ .., last] = words.as_slice()
+        && !first.is_empty()
+    {
+        hashes.extend(name_hash(&format!("{last} {}", first.join(" "))));
+    }
     let is_token = !entry.contains(|c| is_space(c) || matches!(c, '"' | '\'' | '`'));
-    if !with_name_forms && is_token && units(entry) >= MIN_KEY_UNITS {
+    if is_token && units(entry) >= MIN_KEY_UNITS {
         hashes.push(hash(b"raw:", entry));
     }
     let keys = emails(entry).map(|(address, _)| hash(b"email:", &address.to_ascii_lowercase()));
     hashes.extend(keys);
-    hashes.iter().map(|hash| format!("{hash:016x}")).collect()
+    hashes
+}
+
+/// The hashes of a list of private entries, and the lines that no scan can find.
+#[derive(Debug, Default)]
+pub struct Hashed {
+    hashes: BTreeSet<u64>,
+    pub useless_lines: Vec<usize>,
+}
+
+impl Hashed {
+    /// Reads one entry per line; blank lines are dropped.
+    pub fn new(list: &str) -> Self {
+        let mut hashed = Self::default();
+        for (index, line) in list.split('\n').enumerate() {
+            if trim(line).is_empty() {
+                continue;
+            }
+            let entry = entry_hashes(line);
+            if entry.is_empty() {
+                hashed.useless_lines.push(index + 1);
+            }
+            hashed.hashes.extend(entry);
+        }
+        hashed
+    }
+
+    /// The text of a denylist: one hash per line.
+    pub fn to_text(&self) -> String {
+        self.hashes
+            .iter()
+            .map(|hash| format!("{hash:016x}\n"))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -126,7 +161,7 @@ impl Denylist {
             let parsed = is_hash
                 .then(|| u64::from_str_radix(line, 16).ok())
                 .flatten();
-            hashes.insert(parsed.ok_or("The denylist has a line that is not a truncated hash.")?);
+            hashes.insert(parsed.ok_or("The denylist has a line that is no hash. Make the list with `hash`, or pass the names themselves with --names.")?);
         }
         if hashes.is_empty() {
             return Err("The denylist is empty.".to_owned());
@@ -134,14 +169,24 @@ impl Denylist {
         Ok(Self(hashes))
     }
 
+    /// The denylist of a list of private entries.
+    pub fn from_entries(entries: &Hashed) -> Result<Self, String> {
+        if entries.hashes.is_empty() {
+            return Err("The list of names is empty.".to_owned());
+        }
+        Ok(Self(entries.hashes.iter().copied().collect()))
+    }
+
+    pub fn merge(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+
     /// Drops every hash that a form of these names produces.
     pub fn allow_names(&mut self, names: &[String]) {
-        for hash in names
-            .iter()
-            .flat_map(|name| name_forms(name))
-            .filter_map(|form| name_hash(&form))
-        {
-            self.0.remove(&hash);
+        for form in names.iter().flat_map(|name| name_forms(name)) {
+            for hash in entry_hashes(&form) {
+                self.0.remove(&hash);
+            }
         }
     }
 

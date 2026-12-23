@@ -10,8 +10,11 @@ inputs:
   config:
     description: Path of the TOML config
     default: ""
+  names:
+    description: File with names and other private words to find, one per line
+    default: ""
   denylist:
-    description: Truncated SHA-256 hashes, one per line. Pass a secret.
+    description: The same list as hashes, made with `leak-lint hash`. Pass a secret.
     default: ""
   require-denylist:
     description: Fail when the denylist is empty, for example because the secret is missing
@@ -61,10 +64,12 @@ runs:
         REQUIRE_DENYLIST: ${{ inputs.require-denylist }}
         ONLY: ${{ inputs.only }}
         SARIF: ${{ inputs.sarif }}
+        NAMES: ${{ inputs.names }}
       run: |
         set -euo pipefail
         args=(scan "$DIRECTORY")
         if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
+        if [ -n "$NAMES" ]; then args+=(--names "$NAMES"); fi
         if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
         if [ -n "$SARIF" ]; then args+=(--sarif "$SARIF"); fi
         if [ -n "$LEAK_LINT_DENYLIST" ] || [ "$REQUIRE_DENYLIST" = "true" ]; then

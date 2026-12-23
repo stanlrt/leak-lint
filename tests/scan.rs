@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use leak_lint::config::Config;
-use leak_lint::deny::{Denylist, entry_hashes};
+use leak_lint::deny::{Denylist, Hashed};
 use leak_lint::scan::{Layers, Scanner, walk};
 
 const CONFIG: &str = r#"
@@ -37,11 +37,7 @@ any = ['secret(?!-free)']
 "#;
 
 fn denylist(entries: &[&str]) -> Denylist {
-    let hashes: Vec<String> = entries
-        .iter()
-        .flat_map(|e| entry_hashes(e, false))
-        .collect();
-    Denylist::parse(&hashes.join("\n")).unwrap()
+    Denylist::parse(&Hashed::new(&entries.join("\n")).to_text()).unwrap()
 }
 
 fn scan_with(list: Denylist, files: &[(&str, &[u8])]) -> Vec<(String, usize, String)> {
@@ -138,24 +134,33 @@ fn a_denied_name_in_a_path_is_line_zero_and_is_not_shown() {
 }
 
 #[test]
-fn name_forms_cover_both_orders_and_the_surname() {
-    let hashes = entry_hashes("Zyxwv Middle Testperson", true).join("\n");
+fn a_name_is_found_in_both_orders_but_not_by_its_surname_alone() {
     let text = b"Testperson, Zyxwv\nZyxwv Testperson\nTestperson\nZyxwv";
-    let found = scan_with(Denylist::parse(&hashes).unwrap(), &[("a.txt", text)]);
+    let found = scan_with(denylist(&["Zyxwv Testperson"]), &[("a.txt", text)]);
     let lines: Vec<usize> = found.iter().map(|(_, line, _)| *line).collect();
-    assert_eq!(lines, [1, 2, 3]);
+    assert_eq!(lines, [1, 2]);
 }
 
 #[test]
 fn credited_names_are_allowed_and_others_are_not() {
-    let hashes = [
-        entry_hashes("Ann Credited", true),
-        entry_hashes("Bob Private", true),
-    ]
-    .concat();
-    let list = Denylist::parse(&hashes.join("\n")).unwrap();
-    let found = scan_with(list, &[("a.txt", b"Credited, Ann\nBob Private")]);
-    assert_eq!(found, [("a.txt".into(), 2, "denylist".into())]);
+    let list = denylist(&["Ann Credited", "Credited", "Bob Private"]);
+    let found = scan_with(list, &[("a.txt", b"Credited, Ann\nCredited\nBob Private")]);
+    assert_eq!(found, [("a.txt".into(), 3, "denylist".into())]);
+}
+
+#[test]
+fn plain_names_work_like_their_hashes() {
+    let names = Hashed::new("Zyxwv Testperson\n\nAl B\nPa$$w0rd!#9\n");
+    assert_eq!(names.useless_lines, [3]);
+    let text = b"testperson zyxwv\nPa$$w0rd!#9\nAl B";
+    let plain = scan_with(Denylist::from_entries(&names).unwrap(), &[("a.txt", text)]);
+    let hashed = scan_with(
+        Denylist::parse(&names.to_text()).unwrap(),
+        &[("a.txt", text)],
+    );
+    assert_eq!(plain, hashed);
+    assert_eq!(plain.len(), 2);
+    assert!(Denylist::from_entries(&Hashed::new("\n")).is_err());
 }
 
 #[test]
