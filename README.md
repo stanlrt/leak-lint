@@ -15,7 +15,7 @@ It prints where the problem is, never the value itself.
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: stanlrt/leakproof@v0
+- uses: stanlrt/leakproof@v1
 ```
 
 The step fails when something is found.
@@ -24,7 +24,7 @@ In a private repository, names and email addresses are usually fine. To look for
 API keys and passwords only:
 
 ```yaml
-- uses: stanlrt/leakproof@v0
+- uses: stanlrt/leakproof@v1
   with:
     only: secrets
 ```
@@ -88,7 +88,7 @@ For other private words, such as a Wi-Fi password, leave out `--names`.
 In GitHub Actions, save the hashes as a secret:
 
 ```yaml
-- uses: stanlrt/leakproof@v0
+- uses: stanlrt/leakproof@v1
   with:
     denylist: ${{ secrets.LEAKPROOF_DENYLIST }}
 ```

@@ -26,27 +26,27 @@ jobs:
           echo "id = AKI""AQWERTZUIOPLKJHGF" > key/a.txt
           echo "hello" > clean/a.txt
           echo "someone@""mail.test" > leaking/a.txt
-      - uses: stanlrt/leakproof@v0
+      - uses: stanlrt/leakproof@v1
         with:
           directory: clean
       - id: leaking
-        uses: stanlrt/leakproof@v0
+        uses: stanlrt/leakproof@v1
         continue-on-error: true
         with:
           directory: leaking
       - id: no-denylist
-        uses: stanlrt/leakproof@v0
+        uses: stanlrt/leakproof@v1
         continue-on-error: true
         with:
           directory: clean
           require-denylist: true
       - name: An email address is no secret
-        uses: stanlrt/leakproof@v0
+        uses: stanlrt/leakproof@v1
         with:
           directory: leaking
           only: secrets
       - id: key
-        uses: stanlrt/leakproof@v0
+        uses: stanlrt/leakproof@v1
         continue-on-error: true
         with:
           directory: key
