@@ -1,10 +1,10 @@
 [package]
-name = "leakproof"
-version = "1.0.1"
+name = "leak-lint"
+version = "1.1.0"
 edition = "2024"
 license = "MIT"
 description = "Finds secrets and personal data in a source tree before you publish it: API keys, passwords, names, emails, phones, IPs and private links"
-repository = "https://github.com/stanlrt/leakproof"
+repository = "https://github.com/stanlrt/leak-lint"
 keywords = ["secrets", "pii", "leak", "scanner", "ci"]
 categories = ["command-line-utilities"]
 

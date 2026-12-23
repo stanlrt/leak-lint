@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::Path;
 
-use leakproof::config::Config;
-use leakproof::deny::{Denylist, entry_hashes};
-use leakproof::scan::{Layers, Scanner, walk};
+use leak_lint::config::Config;
+use leak_lint::deny::{Denylist, entry_hashes};
+use leak_lint::scan::{Layers, Scanner, walk};
 
 const CONFIG: &str = r#"
 ignore = ["bun.lock", "**/generated/**"]

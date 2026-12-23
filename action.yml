@@ -1,4 +1,4 @@
-name: leakproof scan
+name: leak-lint
 description: Find API keys, passwords and personal data before you publish them
 branding:
   icon: eye-off
@@ -22,7 +22,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install leakproof
+    - name: Install leak-lint
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -35,26 +35,26 @@ runs:
           macOS-X64) target=x86_64-apple-darwin ;;
           macOS-ARM64) target=aarch64-apple-darwin ;;
           Windows-X64) target=x86_64-pc-windows-msvc ;;
-          *) echo "::error::leakproof has no build for $PLATFORM"; exit 2 ;;
+          *) echo "::error::leak-lint has no build for $PLATFORM"; exit 2 ;;
         esac
         # The binary always matches the version of the action that runs.
         version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ACTION_PATH/Cargo.toml" | head -n 1)
-        archive="leakproof-$target.tar.gz"
-        base="https://github.com/stanlrt/leakproof/releases/download/v$version"
-        work="$RUNNER_TEMP/leakproof-$version"
+        archive="leak-lint-$target.tar.gz"
+        base="https://github.com/stanlrt/leak-lint/releases/download/v$version"
+        work="$RUNNER_TEMP/leak-lint-$version"
         mkdir -p "$work"
         cd "$work"
         curl -fsSL --retry 3 -O "$base/$archive" -O "$base/SHA256SUMS"
         grep -F "  $archive" SHA256SUMS > expected
         if command -v sha256sum > /dev/null; then sha256sum --check expected; else shasum -a 256 --check expected; fi
         tar -xzf "$archive"
-        echo "$work/leakproof-$target" >> "$GITHUB_PATH"
+        echo "$work/leak-lint-$target" >> "$GITHUB_PATH"
     - name: Scan
       shell: bash
       env:
         DIRECTORY: ${{ inputs.directory }}
         CONFIG: ${{ inputs.config }}
-        LEAKPROOF_DENYLIST: ${{ inputs.denylist }}
+        LEAK_LINT_DENYLIST: ${{ inputs.denylist }}
         REQUIRE_DENYLIST: ${{ inputs.require-denylist }}
         ONLY: ${{ inputs.only }}
       run: |
@@ -62,7 +62,7 @@ runs:
         args=(scan "$DIRECTORY")
         if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
         if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
-        if [ -n "$LEAKPROOF_DENYLIST" ] || [ "$REQUIRE_DENYLIST" = "true" ]; then
-          args+=(--denylist-env LEAKPROOF_DENYLIST)
+        if [ -n "$LEAK_LINT_DENYLIST" ] || [ "$REQUIRE_DENYLIST" = "true" ]; then
+          args+=(--denylist-env LEAK_LINT_DENYLIST)
         fi
-        leakproof "${args[@]}"
+        leak-lint "${args[@]}"

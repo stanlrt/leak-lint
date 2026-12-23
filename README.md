@@ -1,9 +1,9 @@
-# leakproof
+# leak-lint
 
 Finds API keys and personal data in your files before you publish them.
 
 ```console
-$ leakproof scan .
+$ leak-lint scan .
 docs/setup.md:40: phone
 src/config.ts:12: secret (aws-access-token)
 test/fixtures/users.json:3: email
@@ -15,7 +15,7 @@ It prints where the problem is, never the value itself.
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: stanlrt/leakproof@v1
+- uses: stanlrt/leak-lint@v1
 ```
 
 The step fails when something is found.
@@ -24,24 +24,24 @@ In a private repository, names and email addresses are usually fine. To look for
 API keys and passwords only:
 
 ```yaml
-- uses: stanlrt/leakproof@v1
+- uses: stanlrt/leak-lint@v1
   with:
     only: secrets
 ```
 
 ## Use it on your machine
 
-Download it from the [releases](https://github.com/stanlrt/leakproof/releases),
+Download it from the [releases](https://github.com/stanlrt/leak-lint/releases),
 or build it:
 
 ```sh
-cargo install --git https://github.com/stanlrt/leakproof
+cargo install --git https://github.com/stanlrt/leak-lint
 ```
 
 ```sh
-leakproof scan .                                   # every file except .git
-git ls-files -z | leakproof scan . --files-from -  # only files tracked by git
-leakproof scan . --only secrets                    # only API keys and passwords
+leak-lint scan .                                   # every file except .git
+git ls-files -z | leak-lint scan . --files-from -  # only files tracked by git
+leak-lint scan . --only secrets                    # only API keys and passwords
 ```
 
 Exit code: `0` nothing found, `1` something found, `2` the scan could not run.
@@ -64,20 +64,20 @@ The last two do nothing until you set them up.
 ## Look for certain people
 
 An email address has a pattern. A name does not, so you have to say which names
-to look for. A list of names would be a leak of its own, so leakproof takes a
+to look for. A list of names would be a leak of its own, so leak-lint takes a
 list of hashes instead.
 
 1. Write the names in a file, one per line, and keep it out of the repository.
 2. Turn it into hashes:
 
    ```sh
-   leakproof hash --names < names.txt > denylist.txt
+   leak-lint hash --names < names.txt > denylist.txt
    ```
 
 3. Scan with the hashes:
 
    ```sh
-   leakproof scan . --denylist-file denylist.txt
+   leak-lint scan . --denylist-file denylist.txt
    ```
 
 "Ada Example" is then also found as `ada-example`, "Example, Ada" and "Example".
@@ -88,9 +88,9 @@ For other private words, such as a Wi-Fi password, leave out `--names`.
 In GitHub Actions, save the hashes as a secret:
 
 ```yaml
-- uses: stanlrt/leakproof@v1
+- uses: stanlrt/leak-lint@v1
   with:
-    denylist: ${{ secrets.LEAKPROOF_DENYLIST }}
+    denylist: ${{ secrets.LEAK_LINT_DENYLIST }}
 ```
 
 Do not publish the hashes. Anyone who has them can check whether a name they
@@ -99,7 +99,7 @@ guess is on the list.
 ## Allow things
 
 By default nothing is allowed. Put the exceptions in a file and pass it with
-`--config leakproof.toml`, or `config: leakproof.toml` in the action.
+`--config leak-lint.toml`, or `config: leak-lint.toml` in the action.
 
 ```toml
 [allow]
