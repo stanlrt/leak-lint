@@ -7,6 +7,7 @@ use std::{env, fs, io};
 
 use crate::config::Config;
 use crate::deny::{Denylist, entry_hashes};
+use crate::sarif;
 use crate::scan::{Finding, Layers, Scanner, walk};
 
 const NAME: &str = env!("CARGO_PKG_NAME");
@@ -30,6 +31,7 @@ options:
   --only secrets          look for API keys and passwords, not for personal data
   --files-from -          scan only the NUL-separated paths on stdin
   --format text|json      default: text
+  --sarif <file>          also write the findings for GitHub code scanning
   --names                 hash each entry as a person's name, in every word order
   --version, --help"
     )
@@ -43,6 +45,7 @@ struct Args {
     denylist: Option<String>,
     files_from_stdin: bool,
     json: bool,
+    sarif: Option<PathBuf>,
     names: bool,
     layers: Layers,
 }
@@ -79,6 +82,7 @@ impl Args {
                     "secrets" => parsed.layers = Layers::Secrets,
                     other => return Err(format!("--only takes secrets, not {other}")),
                 },
+                "--sarif" => parsed.sarif = Some(value()?.into()),
                 "--names" => parsed.names = true,
                 "--files-from" => match value()?.as_str() {
                     "-" => parsed.files_from_stdin = true,
@@ -142,6 +146,10 @@ fn scan(args: &Args) -> Result<u8, String> {
         walk(&root)?
     };
     let findings = scanner.scan(&root, &files)?;
+    if let Some(path) = &args.sarif {
+        fs::write(path, sarif::report(&findings, &root))
+            .map_err(|error| format!("{} could not be written: {error}", path.display()))?;
+    }
     print(&findings, args.json)?;
     eprintln!("{} finding(s) in {} files", findings.len(), files.len());
     Ok(if findings.is_empty() { CLEAN } else { FOUND })

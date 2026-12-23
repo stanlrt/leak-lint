@@ -34,6 +34,10 @@ jobs:
         continue-on-error: true
         with:
           directory: leaking
+          sarif: leaking.sarif
+      - name: The findings are in the SARIF file
+        shell: bash
+        run: grep -q '"uri":"leaking/a.txt"' leaking.sarif
       - id: no-denylist
         uses: stanlrt/leak-lint@v1
         continue-on-error: true

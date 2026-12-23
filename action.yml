@@ -19,6 +19,9 @@ inputs:
   only:
     description: '"secrets" looks for API keys and passwords, not for personal data'
     default: ""
+  sarif:
+    description: File to write the findings to, for GitHub code scanning
+    default: ""
 runs:
   using: composite
   steps:
@@ -57,11 +60,13 @@ runs:
         LEAK_LINT_DENYLIST: ${{ inputs.denylist }}
         REQUIRE_DENYLIST: ${{ inputs.require-denylist }}
         ONLY: ${{ inputs.only }}
+        SARIF: ${{ inputs.sarif }}
       run: |
         set -euo pipefail
         args=(scan "$DIRECTORY")
         if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
         if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+        if [ -n "$SARIF" ]; then args+=(--sarif "$SARIF"); fi
         if [ -n "$LEAK_LINT_DENYLIST" ] || [ "$REQUIRE_DENYLIST" = "true" ]; then
           args+=(--denylist-env LEAK_LINT_DENYLIST)
         fi

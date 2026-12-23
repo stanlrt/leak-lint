@@ -6,6 +6,7 @@
 pub mod cli;
 pub mod config;
 pub mod deny;
+pub mod sarif;
 pub mod scan;
 pub mod secrets;
 pub mod shapes;

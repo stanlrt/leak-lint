@@ -29,6 +29,26 @@ API keys and passwords only:
     only: secrets
 ```
 
+### Show the findings in the Security tab
+
+GitHub code scanning can list each finding and point to its line. It is free for
+public repositories.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v7
+  - uses: stanlrt/leak-lint@v1
+    with:
+      sarif: leak-lint.sarif
+  - uses: github/codeql-action/upload-sarif@v4
+    if: ${{ !cancelled() }}
+    with:
+      sarif_file: leak-lint.sarif
+```
+
 ## Use it on your machine
 
 Download it from the [releases](https://github.com/stanlrt/leak-lint/releases),
