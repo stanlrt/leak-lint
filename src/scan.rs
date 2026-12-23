@@ -76,7 +76,7 @@ impl Scanner {
         Ok(Self {
             denylist,
             shapes: Shapes::new(&config)?,
-            secrets: Secrets::new(&config.secrets.disabled, &config.secrets.allow)?,
+            secrets: Secrets::new(&config.secrets.ignore_rules, &config.secrets.ignore_values)?,
             layers,
             ignored: config.ignored()?,
             config,

@@ -425,15 +425,18 @@ fn secret_in_plain_and_encoded_text() {
 }
 
 #[test]
-fn secret_rules_can_be_disabled_or_a_value_allowed() {
+fn secret_rules_and_values_can_be_ignored() {
     let key = ["AKI", "AQWERTZUIOPLKJHGF"].concat();
-    for config in ["disabled = [\"aws-access-token\"]", "allow = [\"QWERTZ\"]"] {
+    for config in [
+        "ignore_rules = [\"aws-access-token\"]",
+        "ignore_values = [\"QWERTZ\"]",
+    ] {
         assert_eq!(
             secrets(&format!("[secrets]\n{config}"), Layers::Secrets, &key),
             []
         );
     }
-    let unknown = Config::parse("[secrets]\ndisabled = [\"nope\"]").unwrap();
+    let unknown = Config::parse("[secrets]\nignore_rules = [\"nope\"]").unwrap();
     assert!(Scanner::new(unknown, None, Layers::All).is_err());
 }
 

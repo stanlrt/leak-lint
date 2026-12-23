@@ -42,17 +42,17 @@ struct Match {
 }
 
 impl Secrets {
-    /// `disabled` names rules that do not run. `allow` holds regexes for
-    /// secrets that are no finding.
-    pub fn new(disabled: &[String], allow: &[String]) -> Result<Self, String> {
+    /// `ignored_rules` do not run. `ignored_values` holds regexes for values
+    /// that are no finding.
+    pub fn new(ignored_rules: &[String], ignored_values: &[String]) -> Result<Self, String> {
         let RuleSet { mut rules, global } = RuleSet::built_in()?;
-        if let Some(unknown) = disabled
+        if let Some(unknown) = ignored_rules
             .iter()
             .find(|id| !rules.iter().any(|r| r.id == **id))
         {
             return Err(format!("There is no secret rule named {unknown}."));
         }
-        rules.retain(|rule| !disabled.contains(&rule.id));
+        rules.retain(|rule| !ignored_rules.contains(&rule.id));
         let mut words: Vec<String> = Vec::new();
         let mut rules_of: Vec<Vec<usize>> = Vec::new();
         let mut index: HashMap<String, usize> = HashMap::new();
@@ -78,7 +78,7 @@ impl Secrets {
             always: (0..rules.len())
                 .filter(|&at| rules[at].keywords.is_empty())
                 .collect(),
-            allowed: allow
+            allowed: ignored_values
                 .iter()
                 .map(|text| compile(text))
                 .collect::<Result<_, _>>()?,
@@ -252,6 +252,26 @@ fn entropy(secret: &[u8]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_readme_lists_every_rule() {
+        let readme = include_str!("../../README.md");
+        let secrets = Secrets::new(&[], &[]).unwrap();
+        let names: Vec<String> = secrets
+            .rules
+            .iter()
+            .map(|rule| format!("`{}`", rule.id))
+            .collect();
+        let list = readme
+            .split("<!-- rules -->")
+            .nth(1)
+            .expect("a list of rules");
+        let listed: Vec<&str> = list
+            .split_whitespace()
+            .map(|name| name.trim_end_matches(','))
+            .collect();
+        assert_eq!(listed, names);
+    }
 
     #[test]
     fn every_rule_compiles() {
