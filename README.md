@@ -108,8 +108,8 @@ workflows can read your secrets, and hashes do not show them the names.
 
 ```mermaid
 flowchart LR
-    subgraph you["Your computer"]
-        names["names.txt<br/>Ada Example"] --> hash{{"leak-lint hash"}}
+    subgraph you["Your server"]
+        names["Your database<br/>Ada Example"] --> hash{{"leak-lint hash"}}
     end
     subgraph github["GitHub"]
         secret["Secret, no names in it<br/>afd90c3ac65ba828"]
@@ -123,16 +123,21 @@ flowchart LR
     hash -->|only hashes| secret
 ```
 
-1. Hash the list on your computer: `leak-lint hash < names.txt`
-2. Save the output as a repository secret, for example `LEAK_LINT_DENYLIST`.
-3. Pass it to the action:
+Run this where the names are, for example in a daily job on your server.
+`print-names` stands for your own script or database query:
 
-   ```yaml
-   - uses: stanlrt/leak-lint@v1
-     with:
-       denylist: ${{ secrets.LEAK_LINT_DENYLIST }}
-       require-denylist: true   # fail when the secret is missing
-   ```
+```sh
+print-names | leak-lint hash | gh secret set LEAK_LINT_DENYLIST --repo you/your-repo
+```
+
+Then pass the secret to the action:
+
+```yaml
+- uses: stanlrt/leak-lint@v1
+  with:
+    denylist: ${{ secrets.LEAK_LINT_DENYLIST }}
+    require-denylist: true   # fail when the secret is missing
+```
 
 Do not publish the hashes. They cannot be reversed, but anyone who has them can
 check whether a name they guess is on the list.
