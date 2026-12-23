@@ -1,4 +1,4 @@
-name: leakproof
+name: leakproof scan
 description: Find API keys, passwords and personal data before you publish them
 branding:
   icon: eye-off
