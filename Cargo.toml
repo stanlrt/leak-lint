@@ -1,6 +1,6 @@
 [package]
 name = "doxcheck"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Finds personal data in a source tree before you publish it: a hashed denylist of names, emails and secrets, plus emails, IPs, MACs, phones, invite URLs and numeric IDs"
