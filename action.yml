@@ -1,0 +1,63 @@
+name: doxcheck
+description: Fail a build when a source tree holds personal data
+branding:
+  icon: eye-off
+  color: purple
+inputs:
+  directory:
+    description: Directory to scan
+    default: "."
+  config:
+    description: Path of the TOML config
+    default: ""
+  denylist:
+    description: Truncated SHA-256 hashes, one per line. Pass a secret.
+    default: ""
+  require-denylist:
+    description: Fail when the denylist is empty, for example because the secret is missing
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install doxcheck
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "$PLATFORM" in
+          Linux-X64) target=x86_64-unknown-linux-gnu ;;
+          Linux-ARM64) target=aarch64-unknown-linux-gnu ;;
+          macOS-X64) target=x86_64-apple-darwin ;;
+          macOS-ARM64) target=aarch64-apple-darwin ;;
+          Windows-X64) target=x86_64-pc-windows-msvc ;;
+          *) echo "::error::doxcheck has no build for $PLATFORM"; exit 2 ;;
+        esac
+        # The binary always matches the version of the action that runs.
+        version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ACTION_PATH/Cargo.toml" | head -n 1)
+        archive="doxcheck-$target.tar.gz"
+        base="https://github.com/stanlrt/doxcheck/releases/download/v$version"
+        work="$RUNNER_TEMP/doxcheck-$version"
+        mkdir -p "$work"
+        cd "$work"
+        curl -fsSL --retry 3 -O "$base/$archive" -O "$base/SHA256SUMS"
+        grep -F "  $archive" SHA256SUMS > expected
+        if command -v sha256sum > /dev/null; then sha256sum --check expected; else shasum -a 256 --check expected; fi
+        tar -xzf "$archive"
+        echo "$work" >> "$GITHUB_PATH"
+    - name: Scan
+      shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+        CONFIG: ${{ inputs.config }}
+        DOXCHECK_DENYLIST: ${{ inputs.denylist }}
+        REQUIRE_DENYLIST: ${{ inputs.require-denylist }}
+      run: |
+        set -euo pipefail
+        args=(scan "$DIRECTORY")
+        if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
+        if [ -n "$DOXCHECK_DENYLIST" ] || [ "$REQUIRE_DENYLIST" = "true" ]; then
+          args+=(--denylist-env DOXCHECK_DENYLIST)
+        fi
+        doxcheck "${args[@]}"

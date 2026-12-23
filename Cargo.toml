@@ -1,0 +1,33 @@
+[package]
+name = "doxcheck"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Finds personal data in a source tree before you publish it: a hashed denylist of names, emails and secrets, plus emails, IPs, MACs, phones, invite URLs and numeric IDs"
+repository = "https://github.com/stanlrt/doxcheck"
+keywords = ["pii", "leak", "scanner", "denylist", "ci"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+fancy-regex = "0.16"
+globset = "0.4"
+rayon = "1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.9"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1

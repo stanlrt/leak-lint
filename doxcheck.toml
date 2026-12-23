@@ -1,0 +1,7 @@
+# The allowlist for this repository's own scan.
+[allow]
+names = ["Stanislas Laurent"]
+email_domains = ["example.com", "project.example", "project.test"]
+ipv4 = ["10.0.0.0/8", "172.16.0.0/12", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"]
+ipv6 = ["2001:db8::/32"]
+mac_prefixes = ["00:00:5e:00:53"]

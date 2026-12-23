@@ -1,0 +1,46 @@
+# Runs the published action, so start it by hand after a release.
+name: Action
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make a clean and a leaking directory
+        shell: bash
+        run: |
+          mkdir clean leaking
+          echo "hello" > clean/a.txt
+          echo "someone@""mail.test" > leaking/a.txt
+      - uses: stanlrt/doxcheck@v0
+        with:
+          directory: clean
+      - id: leaking
+        uses: stanlrt/doxcheck@v0
+        continue-on-error: true
+        with:
+          directory: leaking
+      - id: no-denylist
+        uses: stanlrt/doxcheck@v0
+        continue-on-error: true
+        with:
+          directory: clean
+          require-denylist: true
+      - name: Both bad runs must fail
+        shell: bash
+        env:
+          OUTCOMES: ${{ steps.leaking.outcome }} ${{ steps.no-denylist.outcome }}
+        run: test "$OUTCOMES" = "failure failure"
