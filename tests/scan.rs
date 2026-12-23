@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::Path;
 
-use doxcheck::config::Config;
-use doxcheck::deny::{Denylist, entry_hashes};
-use doxcheck::scan::{Scanner, walk};
+use leakproof::config::Config;
+use leakproof::deny::{Denylist, entry_hashes};
+use leakproof::scan::{Layers, Scanner, walk};
 
 const CONFIG: &str = r#"
 ignore = ["bun.lock", "**/generated/**"]
@@ -55,7 +55,7 @@ fn scan_with(list: Denylist, files: &[(&str, &[u8])]) -> Vec<(String, usize, Str
 }
 
 fn scan_directory(list: Denylist, root: &Path) -> Result<Vec<(String, usize, String)>, String> {
-    let scanner = Scanner::new(Config::parse(CONFIG).unwrap(), Some(list)).unwrap();
+    let scanner = Scanner::new(Config::parse(CONFIG).unwrap(), Some(list), Layers::All).unwrap();
     let findings = scanner.scan(root, &walk(root)?)?;
     Ok(findings
         .into_iter()
@@ -65,7 +65,7 @@ fn scan_directory(list: Denylist, root: &Path) -> Result<Vec<(String, usize, Str
 
 /// The layers each line trips.
 fn layers(lines: &[&str]) -> Vec<String> {
-    let scanner = Scanner::new(Config::parse(CONFIG).unwrap(), None).unwrap();
+    let scanner = Scanner::new(Config::parse(CONFIG).unwrap(), None, Layers::All).unwrap();
     let layers = |line: &&str| scanner.shapes().layers(line, false).unwrap().join(",");
     lines.iter().map(layers).collect()
 }
@@ -387,7 +387,7 @@ fn symlinks_are_findings_and_a_missing_file_is_an_error() {
     std::os::unix::fs::symlink("/nonexistent", root.path().join("link")).unwrap();
     let found = scan_directory(denylist(&["unused"]), root.path()).unwrap();
     assert_eq!(found, [("link".into(), 0, "file".into())]);
-    let scanner = Scanner::new(Config::default(), None).unwrap();
+    let scanner = Scanner::new(Config::default(), None, Layers::All).unwrap();
     assert!(scanner.scan(root.path(), &["missing".into()]).is_err());
 }
 
@@ -395,5 +395,57 @@ fn symlinks_are_findings_and_a_missing_file_is_an_error() {
 fn a_config_mistake_is_an_error() {
     assert!(Config::parse("[allow]\nemail = []").is_err());
     let bad_range = Config::parse("[allow]\nipv4 = [\"10.0.0.0/33\"]").unwrap();
-    assert!(Scanner::new(bad_range, None).is_err());
+    assert!(Scanner::new(bad_range, None, Layers::All).is_err());
+}
+
+fn secrets(config: &str, layers: Layers, text: &str) -> Vec<(usize, String)> {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("a.txt"), text).unwrap();
+    let scanner = Scanner::new(Config::parse(config).unwrap(), None, layers).unwrap();
+    let found = scanner.scan(root.path(), &["a.txt".into()]).unwrap();
+    found
+        .into_iter()
+        .map(|f| (f.line, f.rule.unwrap_or(f.layer)))
+        .collect()
+}
+
+#[test]
+fn secret_in_plain_and_encoded_text() {
+    let key = ["AKI", "AQWERTZUIOPLKJHGF"].concat();
+    let percent: String = key.bytes().map(|b| format!("%{b:02x}")).collect();
+    let text = format!("ok\nid = {key} # gitleaks{}\nurl?{percent}\n", ":allow");
+    let rule = "aws-access-token".to_owned();
+    let expected = vec![(2, rule.clone()), (3, rule)];
+    assert_eq!(secrets("", Layers::Secrets, &text), expected);
+}
+
+#[test]
+fn secret_rules_can_be_disabled_or_a_value_allowed() {
+    let key = ["AKI", "AQWERTZUIOPLKJHGF"].concat();
+    for config in ["disabled = [\"aws-access-token\"]", "allow = [\"QWERTZ\"]"] {
+        assert_eq!(
+            secrets(&format!("[secrets]\n{config}"), Layers::Secrets, &key),
+            []
+        );
+    }
+    let unknown = Config::parse("[secrets]\ndisabled = [\"nope\"]").unwrap();
+    assert!(Scanner::new(unknown, None, Layers::All).is_err());
+}
+
+#[test]
+fn only_secrets_skips_personal_data() {
+    let text = ["someone", "mail.test"].join("@");
+    assert_eq!(secrets("", Layers::Secrets, &text), []);
+    assert_eq!(secrets("", Layers::All, &text), [(1, "email".to_owned())]);
+}
+
+#[test]
+fn the_git_directory_is_not_scanned() {
+    let files: [(&str, &[u8]); 3] = [
+        (".git/index", &[0, 1]),
+        ("sub/.git/index", &[0, 1]),
+        (".github/a.bin", &[0, 1]),
+    ];
+    let found = scan_with(denylist(&["unused"]), &files);
+    assert_eq!(found, [(".github/a.bin".into(), 0, "file".into())]);
 }

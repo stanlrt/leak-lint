@@ -17,6 +17,17 @@ pub struct Config {
     pub patterns: Vec<Pattern>,
     /// SHA-256 by path of each binary file that may be published.
     pub binaries: HashMap<String, String>,
+    pub secrets: SecretRules,
+}
+
+/// Changes to the built-in rules for API keys, tokens and passwords.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SecretRules {
+    /// Rules that do not run, by name.
+    pub disabled: Vec<String>,
+    /// Regexes for values that look like a secret and are none.
+    pub allow: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

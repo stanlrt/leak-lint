@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Config;
 use crate::deny::Denylist;
+use crate::secrets::Secrets;
 use crate::shapes::Shapes;
 
 const BINARY_SNIFF_BYTES: usize = 8000;
@@ -43,17 +44,31 @@ pub struct Finding {
     pub file: String,
     pub line: usize,
     pub layer: String,
+    /// The rule that found a secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+}
+
+/// Which layers run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Layers {
+    #[default]
+    All,
+    /// For files that stay private: secrets, but no personal data.
+    Secrets,
 }
 
 pub struct Scanner {
     denylist: Option<Denylist>,
     shapes: Shapes,
+    secrets: Secrets,
+    layers: Layers,
     ignored: GlobSet,
     config: Config,
 }
 
 impl Scanner {
-    pub fn new(config: Config, denylist: Option<Denylist>) -> Result<Self, String> {
+    pub fn new(config: Config, denylist: Option<Denylist>, layers: Layers) -> Result<Self, String> {
         let denylist = denylist.map(|mut list| {
             list.allow_names(&config.allow.names);
             list
@@ -61,6 +76,8 @@ impl Scanner {
         Ok(Self {
             denylist,
             shapes: Shapes::new(&config)?,
+            secrets: Secrets::new(&config.secrets.disabled, &config.secrets.allow)?,
+            layers,
             ignored: config.ignored()?,
             config,
         })
@@ -74,7 +91,10 @@ impl Scanner {
     pub fn scan(&self, root: &Path, files: &[String]) -> Result<Vec<Finding>, String> {
         let per_file: Vec<Vec<Finding>> = files
             .par_iter()
-            .map(|file| self.scan_file(root, file))
+            .map(|file| match self.layers {
+                Layers::All => self.scan_file(root, file),
+                Layers::Secrets => self.scan_for_secrets(root, file),
+            })
             .collect::<Result<_, _>>()?;
         let mut findings: Vec<Finding> = per_file.into_iter().flatten().collect();
         findings.sort();
@@ -98,6 +118,7 @@ impl Scanner {
                 file: shown.to_owned(),
                 line,
                 layer: layer.to_owned(),
+                rule: None,
             });
         };
         if is_denied_path {
@@ -132,7 +153,34 @@ impl Scanner {
                 add(layer, line);
             }
         }
+        findings.extend(self.secrets_in(file, shown, &content)?);
         Ok(findings)
+    }
+
+    fn scan_for_secrets(&self, root: &Path, file: &str) -> Result<Vec<Finding>, String> {
+        let full = root.join(file);
+        let failed = |error: std::io::Error| format!("{file} could not be read: {error}");
+        if fs::symlink_metadata(&full).map_err(failed)?.is_symlink() {
+            return Ok(Vec::new());
+        }
+        let content = fs::read(&full).map_err(failed)?;
+        if is_binary(file, &content) {
+            return Ok(Vec::new());
+        }
+        self.secrets_in(file, file, &content)
+    }
+
+    fn secrets_in(&self, file: &str, shown: &str, content: &[u8]) -> Result<Vec<Finding>, String> {
+        let found = self.secrets.find(file, content)?;
+        Ok(found
+            .into_iter()
+            .map(|(line, rule)| Finding {
+                file: shown.to_owned(),
+                line,
+                layer: "secret".to_owned(),
+                rule: Some(rule),
+            })
+            .collect())
     }
 
     fn is_approved(&self, file: &str, content: &[u8]) -> bool {
@@ -159,7 +207,8 @@ fn is_binary(file: &str, content: &[u8]) -> bool {
         || content[..content.len().min(BINARY_SNIFF_BYTES)].contains(&0)
 }
 
-/// Every file under `root`, symlinks included and not followed.
+/// Every file under `root` but those in a `.git` directory, symlinks included
+/// and not followed.
 pub fn walk(root: &Path) -> Result<Vec<String>, String> {
     let mut files = Vec::new();
     let mut directories = vec![PathBuf::new()];
@@ -170,7 +219,9 @@ pub fn walk(root: &Path) -> Result<Vec<String>, String> {
             let entry = entry.map_err(failed)?;
             let path = directory.join(entry.file_name());
             if entry.file_type().map_err(failed)?.is_dir() {
-                directories.push(path);
+                if entry.file_name() != ".git" {
+                    directories.push(path);
+                }
                 continue;
             }
             let text = path

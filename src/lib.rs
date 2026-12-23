@@ -7,5 +7,6 @@ pub mod cli;
 pub mod config;
 pub mod deny;
 pub mod scan;
+pub mod secrets;
 pub mod shapes;
 mod text;

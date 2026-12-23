@@ -20,4 +20,4 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - name: Scan this repository
-        run: cargo run --locked -- scan --config doxcheck.toml --files-from - . < <(git ls-files -z)
+        run: cargo run --locked -- scan --config leakproof.toml --files-from - . < <(git ls-files -z)

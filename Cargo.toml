@@ -1,14 +1,16 @@
 [package]
-name = "doxcheck"
-version = "0.1.1"
+name = "leakproof"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
-description = "Finds personal data in a source tree before you publish it: a hashed denylist of names, emails and secrets, plus emails, IPs, MACs, phones, invite URLs and numeric IDs"
-repository = "https://github.com/stanlrt/doxcheck"
-keywords = ["pii", "leak", "scanner", "denylist", "ci"]
+description = "Finds secrets and personal data in a source tree before you publish it: API keys, passwords, names, emails, phones, IPs and private links"
+repository = "https://github.com/stanlrt/leakproof"
+keywords = ["secrets", "pii", "leak", "scanner", "ci"]
 categories = ["command-line-utilities"]
 
 [dependencies]
+aho-corasick = "1"
+base64 = "0.22"
 fancy-regex = "0.16"
 globset = "0.4"
 rayon = "1"

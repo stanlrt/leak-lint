@@ -7,7 +7,7 @@ use std::{env, fs, io};
 
 use crate::config::Config;
 use crate::deny::{Denylist, entry_hashes};
-use crate::scan::{Finding, Scanner, walk};
+use crate::scan::{Finding, Layers, Scanner, walk};
 
 const NAME: &str = env!("CARGO_PKG_NAME");
 const CLEAN: u8 = 0;
@@ -19,7 +19,7 @@ fn usage() -> String {
        {NAME} hash [--names]
        {NAME} shapes [--config <file>]
 
-scan     report personal data in a directory
+scan     report personal data and secrets in a directory
 hash     read entries on stdin, print their denylist hashes
 shapes   read lines on stdin, print the layers each one trips
 
@@ -27,6 +27,7 @@ options:
   --config <file>         allowlists and extra patterns (TOML)
   --denylist-file <file>  truncated SHA-256 hashes, one per line
   --denylist-env <name>   the same list, from an environment variable
+  --only secrets          look for API keys and passwords, not for personal data
   --files-from -          scan only the NUL-separated paths on stdin
   --format text|json      default: text
   --names                 hash each entry as a person's name, in every word order
@@ -43,6 +44,7 @@ struct Args {
     files_from_stdin: bool,
     json: bool,
     names: bool,
+    layers: Layers,
 }
 
 fn read(path: &str) -> Result<String, String> {
@@ -73,6 +75,10 @@ impl Args {
                     // An unset variable is an empty list, which stops the scan.
                     parsed.denylist = Some(env::var(name).unwrap_or_default());
                 }
+                "--only" => match value()?.as_str() {
+                    "secrets" => parsed.layers = Layers::Secrets,
+                    other => return Err(format!("--only takes secrets, not {other}")),
+                },
                 "--names" => parsed.names = true,
                 "--files-from" => match value()?.as_str() {
                     "-" => parsed.files_from_stdin = true,
@@ -97,7 +103,7 @@ impl Args {
             None => Config::default(),
         };
         let denylist = self.denylist.as_deref().map(Denylist::parse).transpose()?;
-        Scanner::new(config, denylist)
+        Scanner::new(config, denylist, self.layers)
     }
 }
 
@@ -107,8 +113,18 @@ fn print(findings: &[Finding], json: bool) -> Result<(), String> {
         println!("{text}");
         return Ok(());
     }
-    for Finding { file, line, layer } in findings {
-        println!("{file}:{line}: {layer}");
+    for Finding {
+        file,
+        line,
+        layer,
+        rule,
+    } in findings
+    {
+        let rule = rule
+            .as_ref()
+            .map(|rule| format!(" ({rule})"))
+            .unwrap_or_default();
+        println!("{file}:{line}: {layer}{rule}");
     }
     Ok(())
 }
