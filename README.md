@@ -12,18 +12,21 @@ test/fixtures/users.json:3: email
 
 It prints where the problem is, never the value itself.
 
-```mermaid
-flowchart LR
-    files["Your files"] --> scan["leak-lint scan"]
-    rules["Built-in rules"] --> scan
-    names["Your list of names<br/>(optional)"] --> scan
-    scan -->|nothing found| ok["Build passes"]
-    scan -->|something found| fail["Build fails"]
-```
+It finds:
 
-- **Built-in rules** find API keys, passwords, email addresses, phone numbers and
-  IP addresses.
-- **Your list** finds people: members, customers, colleagues.
+- **Secrets** (`secret`): API keys, tokens and passwords, also in base64, hex or
+  URL encoding
+- **Email addresses** (`email`)
+- **Phone numbers** (`phone`), in international form
+- **Network addresses** (`ipv4`, `ipv6`, `mac`): public IP addresses and MAC
+  addresses
+- **ID numbers** (`numeric-id`): 9 to 13 digits that are not a timestamp
+- **Risky files** (`file`): `.env` files, private keys, symlinks, and images or
+  other binaries you did not approve
+- **People and private words** (`denylist`): [names you list](#find-certain-people)
+- **Private links** (`url`): chat invites and shared documents, on
+  [sites you list](#allow-things)
+- **Your own patterns**: [any regex you add](#allow-things)
 
 ## Use it in GitHub Actions
 
@@ -79,21 +82,6 @@ leak-lint scan . --only secrets                    # only API keys and passwords
 ```
 
 Exit code: `0` nothing found, `1` something found, `2` the scan could not run.
-
-## What it finds
-
-| Name | What |
-| --- | --- |
-| `secret` | API keys, tokens and passwords, also in base64, hex or URL encoding |
-| `email` | Email addresses |
-| `phone` | International phone numbers |
-| `ipv4`, `ipv6`, `mac` | Public IP addresses and MAC addresses |
-| `numeric-id` | Numbers of 9 to 13 digits that are not timestamps |
-| `file` | `.env` files, private keys, symlinks, and images or other binaries you did not approve |
-| `url` | Private links, such as chat invites, on sites you choose |
-| `denylist` | People and words you choose |
-
-The last two do nothing until you set them up.
 
 ## Find certain people
 
