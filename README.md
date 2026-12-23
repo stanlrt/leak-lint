@@ -14,12 +14,16 @@ It prints where the problem is, never the value itself.
 
 ```mermaid
 flowchart LR
-    files["Your files"] --> scan{{"leak-lint scan"}}
-    rules["Built in:<br/>API keys, passwords, emails,<br/>phones, IP addresses"] --> scan
-    names["From you, optional:<br/>names of your members,<br/>customers, colleagues"] --> scan
+    files["Your files"] --> scan["leak-lint scan"]
+    rules["Built-in rules"] --> scan
+    names["Your list of names<br/>(optional)"] --> scan
     scan -->|nothing found| ok["Build passes"]
-    scan -->|found| fail["Build fails<br/>and shows file and line"]
+    scan -->|something found| fail["Build fails"]
 ```
+
+- **Built-in rules** find API keys, passwords, email addresses, phone numbers and
+  IP addresses.
+- **Your list** finds people: members, customers, colleagues.
 
 ## Use it in GitHub Actions
 
